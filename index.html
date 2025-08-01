@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Two-Timer Timeline Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Arial', sans-serif;
+        }
+        
+        body {
+            background-color: #111;
+            color: #fff;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            border: 2px solid #e94560;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(233, 69, 96, 0.5);
+        }
+        
+        #gameCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            cursor: crosshair;
+        }
+        
+        #gameUI {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+        
+        .uiElement {
+            font-size: 18px;
+            font-weight: bold;
+            color: #f5f5f5;
+        }
+        
+        #startScreen, #gameOverScreen, #levelCompleteScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+        }
+        
+        .screenTitle {
+            font-size: 36px;
+            margin-bottom: 20px;
+            color: #e94560;
+            text-shadow: 0 0 10px rgba(233, 69, 96, 0.7);
+        }
+        
+        .screenText {
+            font-size: 18px;
+            margin-bottom: 30px;
+            text-align: center;
+            max-width: 600px;
+            line-height: 1.5;
+        }
+        
+        .button {
+            padding: 12px 24px;
+            font-size: 18px;
+            background-color: #e94560;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .button:hover {
+            background-color: #c13651;
+            transform: scale(1.05);
+        }
+        
+        #soundIndicator {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            font-size: 14px;
+            color: #f5f5f5;
+            opacity: 0.7;
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+        
+        #player {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background-color: #4cc9f0;
+            border-radius: 50%;
+            z-index: 5;
+        }
+        
+        .ex {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            background-color: #ff5e5b;
+            border-radius: 50%;
+            z-index: 4;
+        }
+        
+        .fire {
+            position: absolute;
+            width: 10px;
+            height: 20px;
+            background-color: #ff9e00;
+            border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+            z-index: 6;
+        }
+        
+        .concept {
+            position: absolute;
+            width: 15px;
+            height: 15px;
+            background-color: #7bdff2;
+            border-radius: 50%;
+            z-index: 6;
+        }
+        
+        #aiVoice {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            max-width: 300px;
+            padding: 10px;
+            background-color: rgba(0, 0, 0, 0.7);
+            border-radius: 5px;
+            font-size: 14px;
+            z-index: 15;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        
+        <div id="gameUI">
+            <div class="uiElement">Level: <span id="level">1</span></div>
+            <div class="uiElement">Score: <span id="score">0</span></div>
+            <div class="uiElement">Exes: <span id="exCount">0</span></div>
+            <div class="uiElement">Lives: <span id="lives">3</span></div>
+        </div>
+        
+        <div id="player"></div>
+        
+        <div id="startScreen">
+            <h1 class="screenTitle">Two-Timer Timeline Game</h1>
+            <p class="screenText">
+                Break up with your exes before they break you! Shoot them with relationship concepts to move on.<br>
+                Use your mouse for rapid fire. Each level requires more shots to clear all exes.<br>
+                Don't let them multiply or they'll come after you!
+            </p>
+            <button id="startButton" class="button">Start Game</button>
+        </div>
+        
+        <div id="gameOverScreen" class="hidden">
+            <h1 class="screenTitle">Game Over</h1>
+            <p class="screenText">Your exes got the best of you! Final Score: <span id="finalScore">0</span></p>
+            <button id="restartButton" class="button">Play Again</button>
+        </div>
+        
+        <div id="levelCompleteScreen" class="hidden">
+            <h1 class="screenTitle">Level Complete!</h1>
+            <p class="screenText">You've moved on from your exes! Ready for the next challenge?</p>
+            <button id="nextLevelButton" class="button">Next Level</button>
+        </div>
+        
+        <div id="aiVoice" class="hidden"></div>
+        <div id="soundIndicator">Sound: ON</div>
+    </div>
+
+    <script>
+        // Game variables
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('gameContainer');
+        const player = document.getElementById('player');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const levelCompleteScreen = document.getElementById('levelCompleteScreen');
+        const aiVoice = document.getElementById('aiVoice');
+        
+        // Game state
+        let gameState = 'start'; // 'start', 'playing', 'paused', 'gameOver', 'levelComplete'
+        let level = 1;
+        let score = 0;
+        let lives = 3;
+        let exCount = 0;
+        let fires = [];
+        let exes = [];
+        let concepts = [];
+        let mouseX = 400;
+        let mouseY = 300;
+        let soundEnabled = true;
+        
+        // Game elements
+        const playerSize = 40;
+        const exSize = 30;
+        const fireSize = 10;
+        const conceptSize = 15;
+        
+        // Sound effects (simulated with text)
+        const sounds = {
+            shoot: "Pew!",
+            hit: "Ouch!",
+            levelUp: "Level Up!",
+            gameOver: "Game Over!",
+            multiply: "They're multiplying!",
+            playerHit: "You got hit!",
+            concept: "Relationship concept activated!"
+        };
+        
+        // AI voice messages
+        const aiMessages = {
+            start: "Welcome to Two-Timer Timeline! Shoot your exes with relationship concepts to move on.",
+            levelUp: "Great job! You've moved on. But more exes await in the next level.",
+            lowLives: "Be careful! You're running out of lives.",
+            manyExes: "Too many exes! Shoot them with monogamy, bigamy, or polygamy concepts!",
+            gameOver: "Your exes have overwhelmed you. Try again!",
+            multiply: "Your exes are multiplying! Shoot them quickly!",
+            concept: "Relationship concept deployed! Time to move on!"
+        };
+        
+        // Initialize game
+        function init() {
+            // Set up event listeners
+            document.getElementById('startButton').addEventListener('click', startGame);
+            document.getElementById('restartButton').addEventListener('click', restartGame);
+            document.getElementById('nextLevelButton').addEventListener('click', nextLevel);
+            
+            // Mouse movement
+            gameContainer.addEventListener('mousemove', (e) => {
+                const rect = gameContainer.getBoundingClientRect();
+                mouseX = e.clientX - rect.left;
+                mouseY = e.clientY - rect.top;
+                
+                // Update player position
+                player.style.left = (mouseX - playerSize/2) + 'px';
+                player.style.top = (mouseY - playerSize/2) + 'px';
+            });
+            
+            // Mouse click for shooting
+            gameContainer.addEventListener('click', () => {
+                if (gameState === 'playing') {
+                    shoot();
+                }
+            });
+            
+            // Toggle sound
+            document.getElementById('soundIndicator').addEventListener('click', () => {
+                soundEnabled = !soundEnabled;
+                document.getElementById('soundIndicator').textContent = `Sound: ${soundEnabled ? 'ON' : 'OFF'}`;
+            });
+        }
+        
+        // Start game
+        function startGame() {
+            gameState = 'playing';
+            startScreen.classList.add('hidden');
+            resetLevel();
+            speakAI(aiMessages.start);
+            gameLoop();
+        }
+        
+        // Restart game
+        function restartGame() {
+            level = 1;
+            score = 0;
+            lives = 3;
+            gameState = 'playing';
+            gameOverScreen.classList.add('hidden');
+            updateUI();
+            resetLevel();
+            gameLoop();
+        }
+        
+        // Next level
+        function nextLevel() {
+            level++;
+            gameState = 'playing';
+            levelCompleteScreen.classList.add('hidden');
+            updateUI();
+            resetLevel();
+            speakAI(aiMessages.levelUp);
+            gameLoop();
+        }
+        
+        // Reset level
+        function resetLevel() {
+            // Clear all game elements
+            fires = [];
+            exes = [];
+            concepts = [];
+            
+            // Remove DOM elements
+            document.querySelectorAll('.fire, .ex, .concept').forEach(el => el.remove());
+            
+            // Create initial exes for this level
+            const initialExCount = Math.min(level, 10);
+            for (let i = 0; i < initialExCount; i++) {
+                createEx();
+            }
+            
+            exCount = initialExCount;
+            updateUI();
+        }
+        
+        // Create ex
+        function createEx() {
+            const ex = document.createElement('div');
+            ex.className = 'ex';
+            
+            // Random position
+            const x = Math.random() * (canvas.width - exSize);
+            const y = Math.random() * (canvas.height - exSize);
+            
+            ex.style.left = x + 'px';
+            ex.style.top = y + 'px';
+            
+            gameContainer.appendChild(ex);
+            
+            exes.push({
+                element: ex,
+                x: x,
+                y: y,
+                speedX: (Math.random() - 0.5) * 2,
+                speedY: (Math.random() - 0.5) * 2,
+                size: exSize
+            });
+        }
+        
+        // Shoot
+        function shoot() {
+            const fire = document.createElement('div');
+            fire.className = 'fire';
+            
+            // Position at player
+            fire.style.left = (mouseX - fireSize/2) + 'px';
+            fire.style.top = (mouseY - fireSize/2) + 'px';
+            
+            gameContainer.appendChild(fire);
+            
+            fires.push({
+                element: fire,
+                x: mouseX,
+                y: mouseY,
+                targetX: mouseX,
+                targetY: mouseY,
+                speed: 10,
+                size: fireSize
+            });
+            
+            playSound(sounds.shoot);
+            
+            // Create relationship concept
+            setTimeout(() => {
+                createConcept(mouseX, mouseY);
+            }, 100);
+        }
+        
+        // Create relationship concept
+        function createConcept(x, y) {
+            const concept = document.createElement('div');
+            concept.className = 'concept';
+            
+            concept.style.left = (x - conceptSize/2) + 'px';
+            concept.style.top = (y - conceptSize/2) + 'px';
+            
+            gameContainer.appendChild(concept);
+            
+            concepts.push({
+                element: concept,
+                x: x,
+                y: y,
+                speedX: (Math.random() - 0.5) * 4,
+                speedY: (Math.random() - 0.5) * 4,
+                size: conceptSize,
+                type: ['monogamy', 'bigamy', 'polygamy'][Math.floor(Math.random() * 3)]
+            });
+            
+            playSound(sounds.concept);
+            speakAI(aiMessages.concept);
+        }
+        
+        // Play sound (simulated)
+        function playSound(sound) {
+            if (soundEnabled) {
+                console.log(`Sound: ${sound}`);
+                // In a real implementation, you would play actual sound files here
+            }
+        }
+        
+        // Speak AI message
+        function speakAI(message) {
+            if (soundEnabled) {
+                aiVoice.textContent = message;
+                aiVoice.classList.remove('hidden');
+                
+                setTimeout(() => {
+                    aiVoice.classList.add('hidden');
+                }, 3000);
+            }
+        }
+        
+        // Update game state
+        function update() {
+            // Update fires
+            for (let i = fires.length - 1; i >= 0; i--) {
+                const fire = fires[i];
+                
+                // Move towards target
+                const dx = fire.targetX - fire.x;
+                const dy = fire.targetY - fire.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance > fire.speed) {
+                    fire.x += (dx / distance) * fire.speed;
+                    fire.y += (dy / distance) * fire.speed;
+                    fire.element.style.left = (fire.x - fire.size/2) + 'px';
+                    fire.element.style.top = (fire.y - fire.size/2) + 'px';
+                } else {
+                    // Remove fire when it reaches target
+                    fire.element.remove();
+                    fires.splice(i, 1);
+                }
+            }
+            
+            // Update concepts
+            for (let i = concepts.length - 1; i >= 0; i--) {
+                const concept = concepts[i];
+                
+                // Move concept
+                concept.x += concept.speedX;
+                concept.y += concept.speedY;
+                
+                // Bounce off walls
+                if (concept.x <= 0 || concept.x >= canvas.width - concept.size) {
+                    concept.speedX *= -1;
+                }
+                if (concept.y <= 0 || concept.y >= canvas.height - concept.size) {
+                    concept.speedY *= -1;
+                }
+                
+                concept.element.style.left = concept.x + 'px';
+                concept.element.style.top = concept.y + 'px';
+                
+                // Check collision with exes
+                for (let j = exes.length - 1; j >= 0; j--) {
+                    const ex = exes[j];
+                    
+                    if (isColliding(concept, ex)) {
+                        // Remove ex
+                        ex.element.remove();
+                        exes.splice(j, 1);
+                        exCount--;
+                        score += 10;
+                        updateUI();
+                        playSound(sounds.hit);
+                        
+                        // Remove concept
+                        concept.element.remove();
+                        concepts.splice(i, 1);
+                        break;
+                    }
+                }
+            }
+            
+            // Update exes
+            for (let i = exes.length - 1; i >= 0; i--) {
+                const ex = exes[i];
+                
+                // Move ex
+                ex.x += ex.speedX;
+                ex.y += ex.speedY;
+                
+                // Bounce off walls
+                if (ex.x <= 0 || ex.x >= canvas.width - ex.size) {
+                    ex.speedX *= -1;
+                }
+                if (ex.y <= 0 || ex.y >= canvas.height - ex.size) {
+                    ex.speedY *= -1;
+                }
+                
+                ex.element.style.left = ex.x + 'px';
+                ex.element.style.top = ex.y + 'px';
+                
+                // Check collision with player
+                if (isColliding(ex, {x: mouseX, y: mouseY, size: playerSize})) {
+                    // Player hit
+                    lives--;
+                    updateUI();
+                    playSound(sounds.playerHit);
+                    
+                    if (lives <= 0) {
+                        gameOver();
+                    } else {
+                        speakAI(aiMessages.lowLives);
+                    }
+                }
+            }
+            
+            // Multiply exes if too many
+            if (exes.length > 0 && exes.length < 30 && Math.random() < 0.01) {
+                createEx();
+                exCount++;
+                updateUI();
+                playSound(sounds.multiply);
+                
+                if (exes.length > 10) {
+                    speakAI(aiMessages.manyExes);
+                }
+            }
+            
+            // Check level completion
+            if (exes.length === 0 && gameState === 'playing') {
+                levelComplete();
+            }
+        }
+        
+        // Check collision between two objects
+        function isColliding(obj1, obj2) {
+            const dx = obj1.x - obj2.x;
+            const dy = obj1.y - obj2.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            return distance < (obj1.size + obj2.size) / 2;
+        }
+        
+        // Update UI
+        function updateUI() {
+            document.getElementById('level').textContent = level;
+            document.getElementById('score').textContent = score;
+            document.getElementById('exCount').textContent = exCount;
+            document.getElementById('lives').textContent = lives;
+        }
+        
+        // Game over
+        function gameOver() {
+            gameState = 'gameOver';
+            document.getElementById('finalScore').textContent = score;
+            gameOverScreen.classList.remove('hidden');
+            playSound(sounds.gameOver);
+            speakAI(aiMessages.gameOver);
+        }
+        
+        // Level complete
+        function levelComplete() {
+            gameState = 'levelComplete';
+            levelCompleteScreen.classList.remove('hidden');
+            playSound(sounds.levelUp);
+        }
+        
+        // Game loop
+        function gameLoop() {
+            if (gameState === 'playing') {
+                update();
+                requestAnimationFrame(gameLoop);
+            }
+        }
+        
+        // Initialize game when page loads
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
